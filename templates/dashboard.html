@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Cyber Safe Smart Home</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">Cyber Safe Home</div>
+        <div class="nav-links">
+            <span class="user-badge">{{ user.username }} ({{ user.role | upper }})</span>
+            <a href="/dashboard" class="active">Dashboard</a>
+            <a href="/logs">Alerts & Logs</a>
+            <a href="/logout" class="logout-btn">Logout</a>
+        </div>
+    </nav>
+
+    <!-- Red Alert Banner (Hidden by default) -->
+    <div id="alertBanner" class="alert-banner hidden">
+        SECURITY ALERT: <span id="alertText">Intrusion or High Gas Detected!</span>
+        <button onclick="stopBuzzer()">Stop Alarm</button>
+    </div>
+
+    <audio id="buzzerAudio" src="{{ url_for('static', filename='buzzer.mp3') }}" loop></audio>
+
+    <div class="container">
+        <!-- Top Action Bar -->
+        <div class="top-bar">
+            <div class="mode-selector">
+                <span>Security Mode:</span>
+                <button id="modeHOME" onclick="setMode('HOME')">Home</button>
+                <button id="modeAWAY" onclick="setMode('AWAY')">Away</button>
+                <button id="modeNIGHT" onclick="setMode('NIGHT')">Night</button>
+            </div>
+            <div class="action-buttons">
+                <button class="btn-sos" onclick="triggerSOS()">EMERGENCY SOS</button>
+                {% if user.role == 'admin' %}
+                <button class="btn-attack" onclick="simulateAttack('sqli')">Simulate SQLi Attack</button>
+                <button class="btn-attack" onclick="simulateAttack('bruteforce')">Simulate Brute Force</button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Live Sensor Cards -->
+        <div class="cards-grid">
+            <div class="card">
+                <h3>Temperature (DHT11)</h3>
+                <div class="value" id="tempVal">-- °C</div>
+            </div>
+            <div class="card" id="gasCard">
+                <h3>Smoke / Gas Sensor</h3>
+                <div class="value" id="gasVal">-- ppm</div>
+            </div>
+            <div class="card" id="motionCard">
+                <h3>PIR Motion Sensor</h3>
+                <div class="value" id="motionVal">--</div>
+            </div>
+            <div class="card">
+                <h3>Door Sensor</h3>
+                <div class="value" id="doorVal">--</div>
+            </div>
+        </div>
+
+        <!-- Live Charts -->
+        <div class="charts-grid">
+            <div class="card">
+                <h3>Live Temperature (°C)</h3>
+                <canvas id="tempChart"></canvas>
+            </div>
+            <div class="card">
+                <h3>Live Gas / Smoke (ppm)</h3>
+                <canvas id="gasChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Controls & Virtual Smart Camera -->
+        <div class="bottom-grid">
+            <div class="card">
+                <h3>Remote Device Control</h3>
+                <div class="control-row">
+                    <span>Living Room Light: <strong id="lightStatus">OFF</strong></span>
+                    <div>
+                        <button onclick="controlDevice('light', 'ON')">ON</button>
+                        <button onclick="controlDevice('light', 'OFF')">OFF</button>
+                    </div>
+                </div>
+                <div class="control-row">
+                    <span>Smart Fan: <strong id="fanStatus">OFF</strong></span>
+                    <div>
+                        <button onclick="controlDevice('fan', 'ON')">ON</button>
+                        <button onclick="controlDevice('fan', 'OFF')">OFF</button>
+                    </div>
+                </div>
+                <div class="control-row">
+                    <span>Smart Door Lock: <strong id="lockStatus">LOCKED</strong></span>
+                    <div>
+                        <button onclick="controlDevice('smart_lock', 'LOCKED')">LOCK</button>
+                        <button onclick="controlDevice('smart_lock', 'UNLOCKED')">UNLOCK</button>
+                    </div>
+                </div>
+                <p id="controlMsg" class="status-msg"></p>
+            </div>
+
+            <div class="card">
+                <h3>Virtual Smart Camera</h3>
+                <div id="cameraBox" class="camera-box" style="flex-direction: column; gap: 10px;">
+    <p id="cameraIdle">No motion detected. Camera on standby.</p>
+    <video id="webcamFeed" autoplay playsinline class="hidden" style="width:100%; max-height:220px; border-radius:6px; background:#000;"></video>
+    <button onclick="toggleWebcam()" style="padding:0.4rem 0.8rem; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer;">
+        Toggle Live Webcam
+    </button>
+</div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

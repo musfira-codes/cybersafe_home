@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Cyber Safe Smart Home</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="login-body">
+    <div class="login-card">
+        <h2>Cyber Safe Smart Home</h2>
+        <p class="subtitle">Secure IoT Monitoring & Defense Portal</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="/login">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" name="username" placeholder="e.g. admin" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Enter password" required>
+            </div>
+            <button type="submit" class="btn-primary">Sign In</button>
+        </form>
+
+        <div class="demo-creds">
+            <small><b>Admin:</b> admin / admin123 | <b>Family:</b> family / family123</small><br>
+            <small>Brute Force Protection: Account locks for 5 mins after 3 wrong attempts.</small>
+            <br><small>New user? <a href="/signup" style="color:#38bdf8;">Create an account</a></small>
+
+        </div>
+    </div>
+</body>
+</html>

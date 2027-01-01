@@ -105,15 +105,22 @@
             </div>
 
             <div class="card">
+                            <div class="card">
                 <h3>Virtual Smart Camera</h3>
-                <div id="cameraBox" class="camera-box" style="flex-direction: column; gap: 10px;">
-    <p id="cameraIdle">No motion detected. Camera on standby.</p>
-    <video id="webcamFeed" autoplay playsinline class="hidden" style="width:100%; max-height:220px; border-radius:6px; background:#000;"></video>
-    <button onclick="toggleWebcam()" style="padding:0.4rem 0.8rem; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer;">
-        Toggle Live Webcam
-    </button>
-</div>
+                <div id="cameraBox" class="camera-box" style="flex-direction: column; gap: 10px; align-items: center;">
+                    <p id="camStatus">Webcam: OFF (Standby)</p>
+                    <p id="camCountdown" style="color: #ff4d4d; font-weight: bold; margin: 0;"></p>
 
+                    <video id="alertWebcam" autoplay playsinline class="hidden"
+                           style="width:100%; max-height:220px; border-radius:6px; background:#000;"></video>
+                    <canvas id="snapCanvas" width="380" height="280" style="display:none;"></canvas>
+
+                    <div id="snapResult" style="margin-top:6px; text-align:center;"></div>
+                </div>
+            </div>
+
+
+                                        <div id="snapResult" style="margin-top:6px; text-align:center;"></div>
                 </div>
             </div>
         </div>
@@ -122,3 +129,4 @@
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 </body>
 </html>
+

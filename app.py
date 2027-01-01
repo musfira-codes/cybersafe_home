@@ -1,14 +1,36 @@
 from flask import Flask, render_template, request, redirect, url_for, jsonify, flash
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
-import paho.mqtt.publish as mqtt_publish
+import os
+import base64
+import sqlite3
 import json
-
 import bcrypt
+import paho.mqtt.publish as mqtt_publish
 from datetime import datetime, timedelta
 from database import get_db, init_db, log_event
 
 app = Flask(__name__)
 app.secret_key = "cybersafe_super_secret_key_change_in_prod"
+
+# --- SNAPSHOT FOLDER SETUP ---
+SNAPSHOT_DIR = os.path.join("static", "snapshots")
+os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+
+def init_snapshot_table():
+    conn = sqlite3.connect("cybersafe.db")
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT NOT NULL,
+            reason TEXT,
+            timestamp TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+init_snapshot_table()
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -85,6 +107,7 @@ def login():
                 flash(f"Invalid password. Attempt {attempts}/3.", "warning")
 
     return render_template("login.html")
+
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
     if current_user.is_authenticated:
@@ -117,7 +140,6 @@ def signup():
 
     return render_template("signup.html")
 
-
 @app.route("/logout")
 @login_required
 def logout():
@@ -140,7 +162,7 @@ def logs():
     conn.close()
     return render_template("logs.html", logs=all_logs, user=current_user)
 
-# --- API: RECEIVE TELEMETRY FROM SIMULATOR ---
+# --- API: RECEIVE TELEMETRY FROM SIMULATOR / WOKWI ---
 
 @app.route("/api/telemetry", methods=["POST"])
 def receive_telemetry():
@@ -162,7 +184,7 @@ def receive_telemetry():
     conn.commit()
     conn.close()
 
- # Auto Alerts
+    # Auto Alerts
     if gas > 400:
         log_event("GAS_ALERT", f"High Gas/Smoke detected: {gas} ppm!", "CRITICAL")
     if temp <= 5 or temp >= 45:
@@ -172,7 +194,7 @@ def receive_telemetry():
     if mode in ["AWAY", "NIGHT"] and door == "OPEN":
         log_event("DOOR_BREACH", f"Door opened while home is in {mode} Mode!", "CRITICAL")
 
-
+    return jsonify({"status": "ok"})
 
 # --- API: LIVE DATA FOR DASHBOARD ---
 
@@ -200,7 +222,11 @@ def control_device():
     data = request.get_json()
     device = data.get("device")
     value = data.get("value")
-        # Role-Based Access: Only Admin can change Smart Lock or Security Mode
+
+    if device not in ["light", "fan", "smart_lock", "security_mode"]:
+        return jsonify({"error": "Invalid device"}), 400
+
+    # Role-Based Access: Only Admin can change Smart Lock or Security Mode
     if device in ["smart_lock", "security_mode"] and current_user.role != "admin":
         return jsonify({"error": "Only Admin can control Smart Lock or Security Mode."}), 403
 
@@ -211,21 +237,11 @@ def control_device():
             log_event("LOCK_FAIL", f"Wrong Smart Lock PIN attempted by {current_user.username}!", "WARNING")
             return jsonify({"error": "Incorrect 4-digit PIN! Door remains LOCKED."}), 403
 
-
-    if device not in ["light", "fan", "smart_lock", "security_mode"]:
-        return jsonify({"error": "Invalid device"}), 400
-
-    # Role-Based Access: Only Admin can change Smart Lock or Security Mode
-    if device in ["smart_lock", "security_mode"] and current_user.role != "admin":
-        return jsonify({"error": "Only Admin can control Smart Lock or Security Mode."}), 403
-
     conn = get_db()
     conn.execute(f"UPDATE device_states SET {device} = ? WHERE id = 1", (value,))
     conn.commit()
     conn.close()
-    
 
-    log_event("CONTROL", f"{current_user.username} set {device.upper()} to {value}", "INFO")
     log_event("CONTROL", f"{current_user.username} set {device.upper()} to {value}", "INFO")
 
     try:
@@ -239,7 +255,6 @@ def control_device():
         print("MQTT publish error:", e)
 
     return jsonify({"status": "updated", "device": device, "value": value})
-
 
 # --- API: EMERGENCY SOS ---
 
@@ -264,6 +279,38 @@ def simulate_attack():
     else:
         log_event("BRUTE_FORCE", "Simulated 4 rapid wrong logins -> Account Auto-Locked for 5 mins.", "CRITICAL")
         return jsonify({"message": "Brute Force Attack Simulated & Blocked!"})
+
+# --- API: SAVE AUTO SNAPSHOT ---
+
+@app.route("/api/save-snapshot", methods=["POST"])
+def save_snapshot():
+    data = request.get_json()
+    image_data = data.get("image", "")
+    reason = data.get("reason", "Security Alert")
+
+    if not image_data or "," not in image_data:
+        return jsonify({"status": "error", "message": "Invalid image data"}), 400
+
+    header, encoded = image_data.split(",", 1)
+    img_bytes = base64.b64decode(encoded)
+
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    filename = f"snap_{timestamp}.png"
+    filepath = os.path.join(SNAPSHOT_DIR, filename)
+
+    with open(filepath, "wb") as f:
+        f.write(img_bytes)
+
+    conn = sqlite3.connect("cybersafe.db")
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO snapshots (filename, reason, timestamp) VALUES (?, ?, ?)",
+        (filename, reason, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    )
+    conn.commit()
+    conn.close()
+
+    return jsonify({"status": "success", "filename": filename})
 
 if __name__ == "__main__":
     init_db()

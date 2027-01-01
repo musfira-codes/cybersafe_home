@@ -65,13 +65,16 @@ function toggleWebcam() {
 function triggerAlarm(msg) {
     alertText.innerText = msg;
     alertBanner.classList.remove('hidden');
+    triggerAlertCamera(msg || "Security Alert");
     buzzer.play().catch(() => {});
 }
+
 
 function stopBuzzer() {
     buzzer.pause();
     buzzer.currentTime = 0;
     alertBanner.classList.add('hidden');
+
 }
 
 async function fetchLiveData() {
@@ -192,3 +195,91 @@ async function simulateAttack(type) {
 
 setInterval(fetchLiveData, 3000);
 fetchLiveData();
+
+let cameraStream = null;
+let isCapturing = false;
+let lastAutoSnapTime = 0;
+const AUTO_SNAP_COOLDOWN_MS = 10000; // Har 10 second baad naya snapshot le sakta hai
+
+async function triggerAlertCamera(reason = "Security Alert") {
+    const now = Date.now();
+    // Agar camera abhi capture kar raha hai ya cooldown chal raha hai to skip karein
+    if (isCapturing || (now - lastAutoSnapTime < AUTO_SNAP_COOLDOWN_MS)) return;
+
+    isCapturing = true;
+    lastAutoSnapTime = now;
+
+    const video = document.getElementById("alertWebcam");
+    const status = document.getElementById("camStatus");
+    const countdownEl = document.getElementById("camCountdown");
+
+    try {
+        status.innerText = `🚨 ${reason} — Opening Camera...`;
+        countdownEl.innerText = "Capturing instant snapshot...";
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = cameraStream;
+        video.classList.remove("hidden");
+
+        // Sirf 1 second wait taake camera lens focus ho jaye (black image na aaye)
+        setTimeout(() => {
+            takeSnapshotAndClose(reason);
+        }, 1000);
+
+    } catch (err) {
+        status.innerText = "Camera access denied or unavailable.";
+        countdownEl.innerText = "";
+        isCapturing = false;
+        console.error(err);
+    }
+}
+
+function takeSnapshotAndClose(reason = "Security Alert") {
+    const video = document.getElementById("alertWebcam");
+    const canvas = document.getElementById("snapCanvas");
+    const ctx = canvas.getContext("2d");
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = canvas.toDataURL("image/png");
+
+    // Preview update karein
+    document.getElementById("snapResult").innerHTML = `
+        <p style="color: #4caf50; margin: 4px 0;">✅ Auto Snapshot Saved (${reason})!</p>
+        <img src="${imageData}" style="width:100%; max-width:220px; border-radius:6px; border:1px solid #4caf50;">
+    `;
+
+    // Flask backend ko database + folder mein save karne ke liye bhejein
+    fetch("/api/save-snapshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            image: imageData,
+            reason: reason
+        })
+    })
+    .then(res => res.json())
+    .then(data => console.log("Snapshot saved to DB:", data))
+    .catch(err => console.error("Snapshot save error:", err));
+
+    document.getElementById("camCountdown").innerText = "Snapshot saved. Camera turned OFF.";
+    stopWebcam();
+    isCapturing = false;
+}
+
+function stopWebcam() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+    }
+    const video = document.getElementById("alertWebcam");
+    if (video) {
+        video.srcObject = null;
+        video.classList.add("hidden");
+    }
+    const status = document.getElementById("camStatus");
+    if (status) {
+        status.innerText = "Webcam: OFF (Standby)";
+    }
+}
+
+

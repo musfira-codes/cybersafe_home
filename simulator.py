@@ -4,7 +4,7 @@ import json
 import urllib.request
 from datetime import datetime
 
-# Agar aapka Flask API kisi aur endpoint par data receive karta hai to yahan update kar lein
+
 API_URL = "http://127.0.0.1:5000/api/sensor-data"
 INTERVAL_SECONDS = 3
 
